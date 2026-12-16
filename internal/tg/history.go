@@ -171,13 +171,18 @@ func (s *Service) scanForPeer(ctx context.Context, t ChatType, id int64) (tgapi.
 	return nil, nil
 }
 
-// peerTitle returns the name of the requested chat. A private chat whose
-// user is absent from the response is "Deleted Account"; an absent group or
-// channel is "".
+// peerTitle returns the name of the requested chat, used as the sender of
+// messages without from_id. Saved Messages (the owner's own chat) is "me".
+// A private chat whose user is absent from the response is "Deleted
+// Account"; an absent group or channel is "".
 func (n *Names) peerTitle(t ChatType, id int64) string {
 	switch t {
 	case ChatPrivate:
-		return n.PeerName(&tgapi.PeerUser{UserID: id})
+		p := &tgapi.PeerUser{UserID: id}
+		if n.isSelf(p) {
+			return "me"
+		}
+		return n.PeerName(p)
 	case ChatGroup:
 		return n.PeerName(&tgapi.PeerChat{ChatID: id})
 	case ChatSupergroup, ChatChannel:

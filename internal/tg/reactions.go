@@ -50,7 +50,7 @@ func renderRecentReactions(mr tgapi.MessageReactions, names *Names) []RecentReac
 			continue
 		}
 		from := "me"
-		if !pr.My {
+		if !pr.My && !names.isSelf(pr.PeerID) { // Telegram often leaves out My
 			from = names.PeerName(pr.PeerID)
 		}
 		out = append(out, RecentReaction{From: from, Reaction: s})
@@ -106,11 +106,36 @@ func (s *Service) SendReaction(ctx context.Context, p SendReactionParams) (*Send
 
 	res := &SendReactionResult{MessageID: p.MessageID}
 	for _, u := range updateList(upd) {
-		if mr, ok := u.(*tgapi.UpdateMessageReactions); ok && mr.MsgID == p.MessageID {
+		if mr, ok := reactionsInUpdate(u, p.MessageID); ok {
 			// The update holds the full state, so no results means zero
 			// reactions: keep it as an empty list, not as "unknown".
-			res.Reactions = append([]Reaction{}, renderReactions(mr.Reactions)...)
+			res.Reactions = append([]Reaction{}, renderReactions(mr)...)
 		}
 	}
 	return res, nil
+}
+
+// reactionsInUpdate returns the reactions of message msgID from one update.
+// Telegram answers sendReaction with an edit of the whole message
+// (updateEditMessage, or updateEditChannelMessage in channels); some
+// replies use updateMessageReactions. A message without reactions gives an
+// empty set.
+func reactionsInUpdate(u tgapi.UpdateClass, msgID int) (tgapi.MessageReactions, bool) {
+	var mc tgapi.MessageClass
+	switch v := u.(type) {
+	case *tgapi.UpdateMessageReactions:
+		return v.Reactions, v.MsgID == msgID
+	case *tgapi.UpdateEditMessage:
+		mc = v.Message
+	case *tgapi.UpdateEditChannelMessage:
+		mc = v.Message
+	default:
+		return tgapi.MessageReactions{}, false
+	}
+	m, ok := mc.(*tgapi.Message)
+	if !ok || m.ID != msgID {
+		return tgapi.MessageReactions{}, false
+	}
+	mr, _ := m.GetReactions()
+	return mr, true
 }

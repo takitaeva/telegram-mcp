@@ -118,8 +118,9 @@ Input:
   and others) are returned as they are.
 - Result: `{"message_id": 812, "reactions": [...]}`. `reactions` comes from
   the `updateMessageReactions` in the response, in the same format as in
-  `read_chat`. It is omitted if the response has no such update. No extra
-  call.
+  `read_chat`. It is `[]` when the update has no results (the message has
+  no reactions left). It is omitted if the response has no such update.
+  No extra call.
 - Tool description says: sends no message; channel reactions are
   anonymous; groups show the owner's name.
 

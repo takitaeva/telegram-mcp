@@ -340,7 +340,7 @@ Errors: `message not found`, `message has no media`, `media cannot be downloaded
 
 ### `mark_read`
 
-Mark all messages of one chat as read. This cannot be undone. In private chats and groups the other side sees that you read the messages.
+Mark all messages of one chat as read. This is a separate step: `read_chat` never marks anything as read, so an agent calls `mark_read` only when you ask. In private chats and groups the other side sees a read receipt, which cannot be taken back. You can still mark the chat as unread again in the Telegram app.
 
 Input:
 

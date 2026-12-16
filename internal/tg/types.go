@@ -40,6 +40,24 @@ type Message struct {
 	From    string `json:"from"`
 	Text    string `json:"text"`
 	ReplyTo int    `json:"reply_to,omitempty"`
+
+	Reactions       []Reaction       `json:"reactions,omitempty"`
+	RecentReactions []RecentReaction `json:"recent_reactions,omitempty"`
+}
+
+// Reaction is one reaction on a message and how many chose it. Reaction is
+// an emoji, "custom:<document_id>" for a custom emoji, or "paid".
+type Reaction struct {
+	Reaction string `json:"reaction"`
+	Count    int    `json:"count"`
+	Mine     bool   `json:"mine,omitempty"`
+}
+
+// RecentReaction is one entry of the short reactor list Telegram sends in
+// small groups and private chats.
+type RecentReaction struct {
+	From     string `json:"from"`
+	Reaction string `json:"reaction"`
 }
 
 type ListChatsParams struct {
@@ -236,4 +254,19 @@ func ParseFileKind(s string) (FileKind, error) {
 		return k, nil
 	}
 	return "", errors.New("kind must be one of photo, document, audio, voice, video, video_note")
+}
+
+type SendReactionParams struct {
+	ChatID    int64
+	ChatType  ChatType
+	MessageID int
+	Reactions []string // empty removes the owner's reaction
+}
+
+// SendReactionResult has the new reaction counts if Telegram's reply had
+// them. An empty, non-nil Reactions means the message has no reactions now
+// and encodes as []; nil means the reply had no counts and is omitted.
+type SendReactionResult struct {
+	MessageID int        `json:"message_id"`
+	Reactions []Reaction `json:"reactions,omitzero"`
 }

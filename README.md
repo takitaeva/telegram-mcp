@@ -81,7 +81,7 @@ claude mcp add telegram -e TELEGRAM_API_ID=… -e TELEGRAM_API_HASH=… -- /abso
 
 ## Tools
 
-`send_message` and `send_file` send messages. All other tools are read-only. Each result is JSON.
+`send_message` and `send_file` send messages. `send_reaction` sets your reaction. All other tools are read-only. Each result is JSON.
 
 ### `list_chats`
 
@@ -137,6 +137,8 @@ Each message:
 | `from` | Sender name. The channel title for channels. `me` for your own messages. |
 | `text` | The message text as Markdown (see [Text format](#text-format)). For media, a placeholder (see below), followed by the caption if there is one, for example `[photo] caption`. |
 | `reply_to` | int, omitted if the message is not a reply. The `id` of the message it replies to, in the same chat. Omitted for a reply to a message in another chat, and for a forum message that only belongs to a topic. |
+| `reactions` | List, omitted if there are none. Each entry: `reaction` (an emoji such as `👍`, `custom:<document_id>` for a custom emoji, or `paid` for Stars), `count`, and `mine: true` if you chose it. Taken from the message itself, with no extra API call. On some channel posts Telegram leaves out your choice, so `mine` can be missing even if you reacted. |
+| `recent_reactions` | List of `{ "from", "reaction" }`, omitted if Telegram does not send it. Telegram sends it only in small groups and private chats. `from` is `me` for your own reaction. |
 
 Placeholders for media: `[photo]`, `[video]`, `[voice]`, `[audio]`, `[video_note]`, `[sticker]`, `[gif]`, `[document name]`, `[location]`, `[contact]`, `[poll]`, `[media]`. A document without a file name is `[document]`. Service messages appear as `[service: ...]` (for example `[service: message pinned]`). Other service messages are plain `[service]`.
 
@@ -252,6 +254,31 @@ Errors:
 - `<kind>: cannot read duration; remux with: ffmpeg -i <in> -c copy -movflags +faststart out.mp4`, for `video` and `video_note`, when the MP4 has no duration (fragmented files from some screen recorders).
 
 The path and format checks run before any Telegram call. The chat must be one of your own dialogs, as for `send_message`.
+
+### `send_reaction`
+
+Set or remove your reaction on one message. It sends no message.
+
+Input:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `chat_id` | int64, required | `id` from `list_chats`. `0` fails with `chat_id is required`. |
+| `chat_type` | string, required | `type` from `list_chats` |
+| `message_id` | int, required | `id` of a message from `read_chat`. `0` fails with `message_id is required`. |
+| `reactions` | list of strings, optional | Spaces around each string are trimmed. Emoji such as `👍`, or `custom:<document_id>` for a custom emoji (needs Premium). More than one reaction needs Premium. An empty or missing list removes your reaction. |
+
+Output: `{ "message_id": int, "reactions": [...] }`. `reactions` has the new counts, in the same format as in `read_chat`. It is `[]` when the message has no reactions left, for example after you removed the only one. It is omitted if Telegram's reply has no counts; then call `read_chat` to see them.
+
+The format checks run before any Telegram call:
+
+- `empty reaction`, for a blank string in the list.
+- `paid reactions are not supported`. The server never sends paid (Stars) reactions.
+- `invalid custom emoji id "<value>"`, when the text after `custom:` is not a number.
+
+The server does not check which emoji the chat allows. Telegram errors come back as they are, for example `REACTION_INVALID` for an emoji the chat does not allow, or `FLOOD_WAIT_X` when you react too often. You control the rate.
+
+In broadcast channels reactions are anonymous: nobody sees who reacted. In groups, supergroups and channel discussion groups, other members see your name.
 
 ### `list_participants`
 

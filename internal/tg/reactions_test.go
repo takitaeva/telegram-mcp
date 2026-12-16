@@ -217,3 +217,32 @@ func TestSendReaction_PassesTelegramError(t *testing.T) {
 		t.Fatalf("err = %v, want wrapped REACTION_INVALID", err)
 	}
 }
+
+func TestSendReaction_LastRemovedGivesEmptyList(t *testing.T) {
+	s, mock, _ := newTestService(t)
+	s.peers.Put(ChatPrivate, 7, 9)
+	mock.Expect().ThenResult(&tgapi.Updates{Updates: []tgapi.UpdateClass{
+		&tgapi.UpdateMessageReactions{Peer: &tgapi.PeerUser{UserID: 7}, MsgID: 812, Reactions: tgapi.MessageReactions{}},
+	}})
+	res, err := s.SendReaction(context.Background(), SendReactionParams{ChatID: 7, ChatType: ChatPrivate, MessageID: 812})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"message_id":812,"reactions":[]}`; string(b) != want {
+		t.Fatalf("JSON = %s, want %s", b, want)
+	}
+}
+
+func TestSendReaction_NoUpdateOmitsReactionsKey(t *testing.T) {
+	b, err := json.Marshal(&SendReactionResult{MessageID: 812})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"message_id":812}`; string(b) != want {
+		t.Fatalf("JSON = %s, want %s", b, want)
+	}
+}

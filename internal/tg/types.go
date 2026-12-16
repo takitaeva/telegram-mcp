@@ -264,8 +264,9 @@ type SendReactionParams struct {
 }
 
 // SendReactionResult has the new reaction counts if Telegram's reply had
-// them; otherwise Reactions is omitted.
+// them. An empty, non-nil Reactions means the message has no reactions now
+// and encodes as []; nil means the reply had no counts and is omitted.
 type SendReactionResult struct {
 	MessageID int        `json:"message_id"`
-	Reactions []Reaction `json:"reactions,omitempty"`
+	Reactions []Reaction `json:"reactions,omitzero"`
 }

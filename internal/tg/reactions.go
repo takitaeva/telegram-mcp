@@ -107,7 +107,9 @@ func (s *Service) SendReaction(ctx context.Context, p SendReactionParams) (*Send
 	res := &SendReactionResult{MessageID: p.MessageID}
 	for _, u := range updateList(upd) {
 		if mr, ok := u.(*tgapi.UpdateMessageReactions); ok && mr.MsgID == p.MessageID {
-			res.Reactions = renderReactions(mr.Reactions)
+			// The update holds the full state, so no results means zero
+			// reactions: keep it as an empty list, not as "unknown".
+			res.Reactions = append([]Reaction{}, renderReactions(mr.Reactions)...)
 		}
 	}
 	return res, nil

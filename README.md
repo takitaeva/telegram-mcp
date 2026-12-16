@@ -268,7 +268,7 @@ Input:
 | `message_id` | int, required | `id` of a message from `read_chat`. `0` fails with `message_id is required`. |
 | `reactions` | list of strings, optional | Spaces around each string are trimmed. Emoji such as `👍`, or `custom:<document_id>` for a custom emoji (needs Premium). More than one reaction needs Premium. An empty or missing list removes your reaction. |
 
-Output: `{ "message_id": int, "reactions": [...] }`. `reactions` has the new counts, in the same format as in `read_chat`. It is omitted if Telegram's reply has no counts.
+Output: `{ "message_id": int, "reactions": [...] }`. `reactions` has the new counts, in the same format as in `read_chat`. It is `[]` when the message has no reactions left, for example after you removed the only one. It is omitted if Telegram's reply has no counts; then call `read_chat` to see them.
 
 The format checks run before any Telegram call:
 

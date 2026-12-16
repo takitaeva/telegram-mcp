@@ -246,3 +246,83 @@ func TestSendReaction_NoUpdateOmitsReactionsKey(t *testing.T) {
 		t.Fatalf("JSON = %s, want %s", b, want)
 	}
 }
+
+func selfNames() *Names {
+	return NewNames([]tgapi.UserClass{
+		&tgapi.User{ID: 1, Self: true, FirstName: "Sergey"},
+		&tgapi.User{ID: 7, FirstName: "Ann"},
+	}, nil)
+}
+
+func TestRenderRecentReactions_SelfWithoutMyFlagIsMe(t *testing.T) {
+	mr := tgapi.MessageReactions{RecentReactions: []tgapi.MessagePeerReaction{
+		{PeerID: &tgapi.PeerUser{UserID: 1}, Reaction: emoji("🙏")},
+		{PeerID: &tgapi.PeerUser{UserID: 7}, Reaction: emoji("👍")},
+	}}
+	got := renderRecentReactions(mr, selfNames())
+	want := []RecentReaction{{From: "me", Reaction: "🙏"}, {From: "Ann", Reaction: "👍"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("renderRecentReactions = %+v, want %+v", got, want)
+	}
+}
+
+func TestRenderMessage_SelfSenderWithoutOutIsMe(t *testing.T) {
+	// Saved Messages: Telegram sets from_id to the owner and leaves out unset.
+	names := selfNames()
+	got, _ := RenderMessage(&tgapi.Message{FromID: &tgapi.PeerUser{UserID: 1}, Message: "x"}, names, "Sergey")
+	if got.From != "me" {
+		t.Errorf("From = %q, want me", got.From)
+	}
+	// Chat titles still use the real name.
+	if name := names.PeerName(&tgapi.PeerUser{UserID: 1}); name != "Sergey" {
+		t.Errorf("PeerName(self) = %q, want Sergey", name)
+	}
+}
+
+func TestSendReaction_CountsFromEditMessage(t *testing.T) {
+	withHeart := &tgapi.Message{ID: 812, PeerID: &tgapi.PeerUser{UserID: 7}}
+	withHeart.SetReactions(tgapi.MessageReactions{Results: []tgapi.ReactionCount{chosenCount(emoji("❤"), 1, 0)}})
+	noReactions := &tgapi.Message{ID: 812, PeerID: &tgapi.PeerUser{UserID: 7}}
+	otherMsg := &tgapi.Message{ID: 5, PeerID: &tgapi.PeerUser{UserID: 7}}
+	otherMsg.SetReactions(tgapi.MessageReactions{Results: []tgapi.ReactionCount{{Reaction: emoji("🔥"), Count: 1}}})
+	inChannel := &tgapi.Message{ID: 812, PeerID: &tgapi.PeerChannel{ChannelID: 5}}
+	inChannel.SetReactions(tgapi.MessageReactions{Results: []tgapi.ReactionCount{{Reaction: emoji("🔥"), Count: 9}}})
+
+	tests := []struct {
+		name   string
+		update tgapi.UpdateClass
+		want   string
+	}{
+		{"edit with reactions", &tgapi.UpdateEditMessage{Message: withHeart}, `{"message_id":812,"reactions":[{"reaction":"❤","count":1,"mine":true}]}`},
+		{"edit without reactions", &tgapi.UpdateEditMessage{Message: noReactions}, `{"message_id":812,"reactions":[]}`},
+		{"edit of another message", &tgapi.UpdateEditMessage{Message: otherMsg}, `{"message_id":812}`},
+		{"channel edit", &tgapi.UpdateEditChannelMessage{Message: inChannel}, `{"message_id":812,"reactions":[{"reaction":"🔥","count":9}]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, mock, _ := newTestService(t)
+			s.peers.Put(ChatPrivate, 7, 9)
+			mock.Expect().ThenResult(&tgapi.Updates{Updates: []tgapi.UpdateClass{tt.update}})
+			res, err := s.SendReaction(context.Background(), SendReactionParams{ChatID: 7, ChatType: ChatPrivate, MessageID: 812, Reactions: []string{"❤"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(res)
+			if string(b) != tt.want {
+				t.Errorf("JSON = %s, want %s", b, tt.want)
+			}
+		})
+	}
+}
+
+func TestPeerTitle_SavedMessagesIsMe(t *testing.T) {
+	// Saved Messages: a message without from_id falls back to the chat,
+	// and the chat is the owner.
+	names := selfNames()
+	if got := names.peerTitle(ChatPrivate, 1); got != "me" {
+		t.Errorf("peerTitle(self) = %q, want me", got)
+	}
+	if got := names.peerTitle(ChatPrivate, 7); got != "Ann" {
+		t.Errorf("peerTitle(7) = %q, want Ann", got)
+	}
+}

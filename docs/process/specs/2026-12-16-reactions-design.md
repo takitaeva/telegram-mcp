@@ -93,7 +93,10 @@ One string names one reaction, in both directions:
 - `recent_reactions` comes from `Message.Reactions.RecentReactions`.
   Telegram fills it only in small groups and private chats. `from` uses the
   same naming as the message sender (`Names.PeerName`); the owner's entry
-  (`My` flag) is `me`.
+  is `me`. Telegram often leaves out the `My` flag, so the owner is also
+  found by the `self` flag in the response's users array. The same check
+  makes the sender `me` in Saved Messages, where messages have no `out`
+  flag and often no `from_id`.
 - Service messages have no reactions.
 - The `read_chat` tool description mentions both fields.
 
@@ -117,9 +120,11 @@ Input:
 - Telegram errors (`REACTION_INVALID`, `FLOOD_WAIT_X`, `MESSAGE_ID_INVALID`
   and others) are returned as they are.
 - Result: `{"message_id": 812, "reactions": [...]}`. `reactions` comes from
-  the `updateMessageReactions` in the response, in the same format as in
-  `read_chat`. It is `[]` when the update has no results (the message has
-  no reactions left). It is omitted if the response has no such update.
+  the response, in the same format as in `read_chat`. Telegram answers
+  with an edit of the whole message (`updateEditMessage`, or
+  `updateEditChannelMessage` in channels; checked live on 2026-12-16);
+  `updateMessageReactions` is also read. It is `[]` when that message has
+  no reactions left. It is omitted if the response has no such update.
   No extra call.
 - Tool description says: sends no message; channel reactions are
   anonymous; groups show the owner's name.

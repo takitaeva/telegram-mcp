@@ -13,6 +13,7 @@ type Names struct {
 	users    map[int64]*tgapi.User
 	chats    map[int64]tgapi.ChatClass // Chat, ChatForbidden
 	channels map[int64]tgapi.ChatClass // Channel, ChannelForbidden
+	self     int64                     // the owner's user id, if the response has it; 0 otherwise
 }
 
 func NewNames(users []tgapi.UserClass, chats []tgapi.ChatClass) *Names {
@@ -24,6 +25,9 @@ func NewNames(users []tgapi.UserClass, chats []tgapi.ChatClass) *Names {
 	for _, uc := range users {
 		if u, ok := uc.(*tgapi.User); ok {
 			n.users[u.ID] = u
+			if u.Self {
+				n.self = u.ID
+			}
 		}
 	}
 	for _, c := range chats {
@@ -53,6 +57,13 @@ func (n *Names) PeerName(p tgapi.PeerClass) string {
 		return chatTitle(n.channels[p.ChannelID])
 	}
 	return ""
+}
+
+// isSelf reports whether p is the owner. Telegram marks the owner with the
+// self flag in a response's users array.
+func (n *Names) isSelf(p tgapi.PeerClass) bool {
+	u, ok := p.(*tgapi.PeerUser)
+	return ok && n.self != 0 && u.UserID == n.self
 }
 
 func chatTitle(c tgapi.ChatClass) string {
@@ -153,13 +164,18 @@ func RenderService(m *tgapi.MessageService) string {
 func RenderMessage(mc tgapi.MessageClass, names *Names, peerTitle string) (Message, bool) {
 	switch m := mc.(type) {
 	case *tgapi.Message:
-		return Message{
+		msg := Message{
 			ID:      m.ID,
 			Date:    int64(m.Date),
 			From:    sender(m.Out, m.FromID, m.PostAuthor, names, peerTitle),
 			Text:    RenderText(m),
 			ReplyTo: replyToID(m),
-		}, true
+		}
+		if mr, ok := m.GetReactions(); ok {
+			msg.Reactions = renderReactions(mr)
+			msg.RecentReactions = renderRecentReactions(mr, names)
+		}
+		return msg, true
 	case *tgapi.MessageService:
 		return Message{
 			ID:   m.ID,
@@ -173,7 +189,7 @@ func RenderMessage(mc tgapi.MessageClass, names *Names, peerTitle string) (Messa
 
 func sender(out bool, from tgapi.PeerClass, postAuthor string, names *Names, peerTitle string) string {
 	switch {
-	case out:
+	case out, names.isSelf(from): // Saved Messages has no out flag
 		return "me"
 	case from != nil:
 		return names.PeerName(from)

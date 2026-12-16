@@ -76,18 +76,23 @@ func randomID() int64 {
 	return int64(binary.LittleEndian.Uint64(buf[:]))
 }
 
-// scheduledMessage finds the message in an updateNewScheduledMessage reply.
-func scheduledMessage(u tgapi.UpdatesClass) *tgapi.Message {
-	var list []tgapi.UpdateClass
+// updateList returns the updates inside a reply, or nil for reply types
+// that carry none.
+func updateList(u tgapi.UpdatesClass) []tgapi.UpdateClass {
 	switch v := u.(type) {
 	case *tgapi.Updates:
-		list = v.Updates
+		return v.Updates
 	case *tgapi.UpdatesCombined:
-		list = v.Updates
+		return v.Updates
 	case *tgapi.UpdateShort:
-		list = []tgapi.UpdateClass{v.Update}
+		return []tgapi.UpdateClass{v.Update}
 	}
-	for _, x := range list {
+	return nil
+}
+
+// scheduledMessage finds the message in an updateNewScheduledMessage reply.
+func scheduledMessage(u tgapi.UpdatesClass) *tgapi.Message {
+	for _, x := range updateList(u) {
 		if n, ok := x.(*tgapi.UpdateNewScheduledMessage); ok {
 			if m, ok := n.Message.(*tgapi.Message); ok {
 				return m

@@ -50,8 +50,22 @@ type fakeTelegram struct {
 	sendFileResult *tg.SendFileResult
 	sendFileErr    error
 
+	reactCalled bool
+	reactParams tg.SendReactionParams
+	reactResult *tg.SendReactionResult
+	reactErr    error
+
 	markCalled bool
 	markParams tg.MarkReadParams
+}
+
+func (f *fakeTelegram) SendReaction(_ context.Context, p tg.SendReactionParams) (*tg.SendReactionResult, error) {
+	f.reactCalled = true
+	f.reactParams = p
+	if f.reactErr != nil {
+		return nil, f.reactErr
+	}
+	return f.reactResult, nil
 }
 
 func (f *fakeTelegram) MarkRead(_ context.Context, p tg.MarkReadParams) (*tg.MarkReadResult, error) {
@@ -185,7 +199,7 @@ func TestListTools(t *testing.T) {
 		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
 		got[tool.Name] = readOnly
 	}
-	want := map[string]bool{"list_chats": true, "read_chat": true, "send_message": false, "get_user": true, "list_participants": true, "download_media": true, "send_file": false, "mark_read": false}
+	want := map[string]bool{"list_chats": true, "read_chat": true, "send_message": false, "get_user": true, "list_participants": true, "download_media": true, "send_file": false, "send_reaction": false, "mark_read": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tools = %v, want %v", got, want)
 	}
@@ -674,6 +688,61 @@ func TestNew_ListsSendFile(t *testing.T) {
 		}
 	}
 	t.Fatal("send_file not listed")
+}
+
+func TestSendReaction_Passthrough(t *testing.T) {
+	fake := &fakeTelegram{reactResult: &tg.SendReactionResult{MessageID: 812, Reactions: []tg.Reaction{{Reaction: "👍", Count: 4, Mine: true}}}}
+	cs := newSession(t, fake)
+
+	res := callTool(t, cs, "send_reaction", map[string]any{"chat_id": 5, "chat_type": "supergroup", "message_id": 812, "reactions": []string{"👍"}})
+	if res.IsError {
+		t.Fatalf("IsError = true: %s", resultText(t, res))
+	}
+	want := tg.SendReactionParams{ChatID: 5, ChatType: tg.ChatSupergroup, MessageID: 812, Reactions: []string{"👍"}}
+	if !reflect.DeepEqual(fake.reactParams, want) {
+		t.Fatalf("params = %+v, want %+v", fake.reactParams, want)
+	}
+	var got tg.SendReactionResult
+	if err := json.Unmarshal([]byte(resultText(t, res)), &got); err != nil {
+		t.Fatalf("unmarshal result: %v", err)
+	}
+	if !reflect.DeepEqual(&got, fake.reactResult) {
+		t.Fatalf("result = %+v, want %+v", got, *fake.reactResult)
+	}
+}
+
+func TestSendReaction_Validation(t *testing.T) {
+	fake := &fakeTelegram{}
+	cs := newSession(t, fake)
+
+	res := callTool(t, cs, "send_reaction", map[string]any{"chat_id": 0, "chat_type": "private", "message_id": 3})
+	expectToolError(t, res, "chat_id is required")
+
+	res = callTool(t, cs, "send_reaction", map[string]any{"chat_id": 7, "chat_type": "private", "message_id": 0})
+	expectToolError(t, res, "message_id is required")
+
+	res = callTool(t, cs, "send_reaction", map[string]any{"chat_id": 7, "chat_type": "x", "message_id": 3})
+	expectToolError(t, res, "chat_type")
+
+	res = callTool(t, cs, "send_reaction", map[string]any{"chat_id": 7, "chat_type": "private", "message_id": 3, "reactions": []string{" "}})
+	expectToolError(t, res, "empty reaction")
+
+	if fake.reactCalled {
+		t.Fatal("SendReaction was called despite invalid input")
+	}
+}
+
+func TestSendReaction_RemoveNoReactions(t *testing.T) {
+	fake := &fakeTelegram{reactResult: &tg.SendReactionResult{MessageID: 3}}
+	cs := newSession(t, fake)
+
+	res := callTool(t, cs, "send_reaction", map[string]any{"chat_id": 7, "chat_type": "private", "message_id": 3})
+	if res.IsError {
+		t.Fatalf("IsError = true: %s", resultText(t, res))
+	}
+	if !fake.reactCalled || len(fake.reactParams.Reactions) != 0 {
+		t.Fatalf("called = %v, params = %+v; want a call with no reactions", fake.reactCalled, fake.reactParams)
+	}
 }
 
 func TestMarkRead(t *testing.T) {

@@ -108,6 +108,9 @@ func TestParseReaction(t *testing.T) {
 	}{
 		{"👍", emoji("👍")},
 		{"custom:42", &tgapi.ReactionCustomEmoji{DocumentID: 42}},
+		{" 👍 ", emoji("👍")},
+		{"\t👍\n", emoji("👍")},
+		{" custom:42 ", &tgapi.ReactionCustomEmoji{DocumentID: 42}},
 	}
 	for _, tt := range ok {
 		got, err := parseReaction(tt.in)
@@ -115,7 +118,7 @@ func TestParseReaction(t *testing.T) {
 			t.Errorf("parseReaction(%q) = %#v, %v; want %#v", tt.in, got, err, tt.want)
 		}
 	}
-	for _, in := range []string{"paid", "", "custom:", "custom:abc"} {
+	for _, in := range []string{"paid", " paid ", "", "  ", "custom:", "custom:abc"} {
 		if _, err := parseReaction(in); err == nil {
 			t.Errorf("parseReaction(%q): want error", in)
 		}

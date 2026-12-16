@@ -58,9 +58,11 @@ func renderRecentReactions(mr tgapi.MessageReactions, names *Names) []RecentReac
 	return out
 }
 
-// parseReaction turns a reaction string into a Telegram reaction. Paid
-// reactions are refused, so this server never spends Stars.
+// parseReaction turns a reaction string into a Telegram reaction. Spaces
+// around it are trimmed. Paid reactions are refused, so this server never
+// spends Stars.
 func parseReaction(s string) (tgapi.ReactionClass, error) {
+	s = strings.TrimSpace(s)
 	switch {
 	case s == "":
 		return nil, errors.New("empty reaction")

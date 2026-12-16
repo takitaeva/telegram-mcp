@@ -137,6 +137,8 @@ Each message:
 | `from` | Sender name. The channel title for channels. `me` for your own messages. |
 | `text` | The message text as Markdown (see [Text format](#text-format)). For media, a placeholder (see below), followed by the caption if there is one, for example `[photo] caption`. |
 | `reply_to` | int, omitted if the message is not a reply. The `id` of the message it replies to, in the same chat. Omitted for a reply to a message in another chat, and for a forum message that only belongs to a topic. |
+| `reactions` | List, omitted if there are none. Each entry: `reaction` (an emoji such as `👍`, `custom:<document_id>` for a custom emoji, or `paid` for Stars), `count`, and `mine: true` if you chose it. Taken from the message itself, with no extra API call. On some channel posts Telegram leaves out your choice, so `mine` can be missing even if you reacted. |
+| `recent_reactions` | List of `{ "from", "reaction" }`, omitted if Telegram does not send it. Telegram sends it only in small groups and private chats. `from` is `me` for your own reaction. |
 
 Placeholders for media: `[photo]`, `[video]`, `[voice]`, `[audio]`, `[video_note]`, `[sticker]`, `[gif]`, `[document name]`, `[location]`, `[contact]`, `[poll]`, `[media]`. A document without a file name is `[document]`. Service messages appear as `[service: ...]` (for example `[service: message pinned]`). Other service messages are plain `[service]`.
 

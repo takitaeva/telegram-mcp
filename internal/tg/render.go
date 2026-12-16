@@ -153,13 +153,18 @@ func RenderService(m *tgapi.MessageService) string {
 func RenderMessage(mc tgapi.MessageClass, names *Names, peerTitle string) (Message, bool) {
 	switch m := mc.(type) {
 	case *tgapi.Message:
-		return Message{
+		msg := Message{
 			ID:      m.ID,
 			Date:    int64(m.Date),
 			From:    sender(m.Out, m.FromID, m.PostAuthor, names, peerTitle),
 			Text:    RenderText(m),
 			ReplyTo: replyToID(m),
-		}, true
+		}
+		if mr, ok := m.GetReactions(); ok {
+			msg.Reactions = renderReactions(mr)
+			msg.RecentReactions = renderRecentReactions(mr, names)
+		}
+		return msg, true
 	case *tgapi.MessageService:
 		return Message{
 			ID:   m.ID,

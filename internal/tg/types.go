@@ -40,6 +40,24 @@ type Message struct {
 	From    string `json:"from"`
 	Text    string `json:"text"`
 	ReplyTo int    `json:"reply_to,omitempty"`
+
+	Reactions       []Reaction       `json:"reactions,omitempty"`
+	RecentReactions []RecentReaction `json:"recent_reactions,omitempty"`
+}
+
+// Reaction is one reaction on a message and how many chose it. Reaction is
+// an emoji, "custom:<document_id>" for a custom emoji, or "paid".
+type Reaction struct {
+	Reaction string `json:"reaction"`
+	Count    int    `json:"count"`
+	Mine     bool   `json:"mine,omitempty"`
+}
+
+// RecentReaction is one entry of the short reactor list Telegram sends in
+// small groups and private chats.
+type RecentReaction struct {
+	From     string `json:"from"`
+	Reaction string `json:"reaction"`
 }
 
 type ListChatsParams struct {

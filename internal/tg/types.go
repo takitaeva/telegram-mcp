@@ -255,3 +255,17 @@ func ParseFileKind(s string) (FileKind, error) {
 	}
 	return "", errors.New("kind must be one of photo, document, audio, voice, video, video_note")
 }
+
+type SendReactionParams struct {
+	ChatID    int64
+	ChatType  ChatType
+	MessageID int
+	Reactions []string // empty removes the owner's reaction
+}
+
+// SendReactionResult has the new reaction counts if Telegram's reply had
+// them; otherwise Reactions is omitted.
+type SendReactionResult struct {
+	MessageID int        `json:"message_id"`
+	Reactions []Reaction `json:"reactions,omitempty"`
+}

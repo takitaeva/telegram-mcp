@@ -1,7 +1,11 @@
 package tg
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strconv"
+	"strings"
 
 	tgapi "github.com/gotd/td/tg"
 )
@@ -52,4 +56,57 @@ func renderRecentReactions(mr tgapi.MessageReactions, names *Names) []RecentReac
 		out = append(out, RecentReaction{From: from, Reaction: s})
 	}
 	return out
+}
+
+// parseReaction turns a reaction string into a Telegram reaction. Paid
+// reactions are refused, so this server never spends Stars.
+func parseReaction(s string) (tgapi.ReactionClass, error) {
+	switch {
+	case s == "":
+		return nil, errors.New("empty reaction")
+	case s == "paid":
+		return nil, errors.New("paid reactions are not supported")
+	case strings.HasPrefix(s, customEmojiPrefix):
+		id, err := strconv.ParseInt(strings.TrimPrefix(s, customEmojiPrefix), 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid custom emoji id %q", s)
+		}
+		return &tgapi.ReactionCustomEmoji{DocumentID: id}, nil
+	}
+	return &tgapi.ReactionEmoji{Emoticon: s}, nil
+}
+
+// SendReaction sets the owner's reactions on one message, or removes them
+// when p.Reactions is empty. It sends no message.
+func (s *Service) SendReaction(ctx context.Context, p SendReactionParams) (*SendReactionResult, error) {
+	reactions := make([]tgapi.ReactionClass, 0, len(p.Reactions))
+	for _, r := range p.Reactions {
+		rc, err := parseReaction(r)
+		if err != nil {
+			return nil, err
+		}
+		reactions = append(reactions, rc)
+	}
+
+	peer, err := s.resolvePeer(ctx, p.ChatType, p.ChatID)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &tgapi.MessagesSendReactionRequest{Peer: peer, MsgID: p.MessageID, AddToRecent: true}
+	if len(reactions) > 0 {
+		req.SetReaction(reactions)
+	}
+	upd, err := s.api.MessagesSendReaction(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("messages.sendReaction: %w", err)
+	}
+
+	res := &SendReactionResult{MessageID: p.MessageID}
+	for _, u := range updateList(upd) {
+		if mr, ok := u.(*tgapi.UpdateMessageReactions); ok && mr.MsgID == p.MessageID {
+			res.Reactions = renderReactions(mr.Reactions)
+		}
+	}
+	return res, nil
 }

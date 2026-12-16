@@ -57,6 +57,8 @@ type fakeTelegram struct {
 
 	markCalled bool
 	markParams tg.MarkReadParams
+	markResult *tg.MarkReadResult
+	markErr    error
 }
 
 func (f *fakeTelegram) SendReaction(_ context.Context, p tg.SendReactionParams) (*tg.SendReactionResult, error) {
@@ -71,7 +73,10 @@ func (f *fakeTelegram) SendReaction(_ context.Context, p tg.SendReactionParams) 
 func (f *fakeTelegram) MarkRead(_ context.Context, p tg.MarkReadParams) (*tg.MarkReadResult, error) {
 	f.markCalled = true
 	f.markParams = p
-	return &tg.MarkReadResult{OK: true}, nil
+	if f.markErr != nil {
+		return nil, f.markErr
+	}
+	return f.markResult, nil
 }
 
 func (f *fakeTelegram) SendFile(_ context.Context, p tg.SendFileParams) (*tg.SendFileResult, error) {
@@ -745,17 +750,29 @@ func TestSendReaction_RemoveNoReactions(t *testing.T) {
 	}
 }
 
-func TestMarkRead(t *testing.T) {
-	fake := &fakeTelegram{}
+func TestMarkRead_Passthrough(t *testing.T) {
+	for _, ct := range []tg.ChatType{tg.ChatPrivate, tg.ChatGroup, tg.ChatSupergroup, tg.ChatChannel} {
+		t.Run(string(ct), func(t *testing.T) {
+			fake := &fakeTelegram{markResult: &tg.MarkReadResult{OK: true}}
+			cs := newSession(t, fake)
+			res := callTool(t, cs, "mark_read", map[string]any{"chat_id": 7, "chat_type": string(ct)})
+			if res.IsError {
+				t.Fatalf("error: %s", resultText(t, res))
+			}
+			if want := (tg.MarkReadParams{ChatID: 7, ChatType: ct}); fake.markParams != want {
+				t.Fatalf("params = %+v, want %+v", fake.markParams, want)
+			}
+			if got := resultText(t, res); got != `{"ok":true}` {
+				t.Fatalf("result = %s, want {\"ok\":true}", got)
+			}
+		})
+	}
+}
+
+func TestMarkRead_BackendError(t *testing.T) {
+	fake := &fakeTelegram{markErr: errors.New("channels.readHistory: rpc error code 400: CHANNEL_PRIVATE")}
 	cs := newSession(t, fake)
-	res := callTool(t, cs, "mark_read", map[string]any{"chat_id": 7, "chat_type": "channel"})
-	if res.IsError {
-		t.Fatalf("error: %s", resultText(t, res))
-	}
-	want := tg.MarkReadParams{ChatID: 7, ChatType: tg.ChatChannel}
-	if fake.markParams != want {
-		t.Fatalf("params = %+v, want %+v", fake.markParams, want)
-	}
+	expectToolError(t, callTool(t, cs, "mark_read", map[string]any{"chat_id": 7, "chat_type": "channel"}), "CHANNEL_PRIVATE")
 }
 
 func TestMarkRead_BadInput(t *testing.T) {
